@@ -142,8 +142,9 @@ matches any character except `\n` and `\r`, as the non-normative mapping in sect
 and it backtracks, so a crafted pattern takes exponential time. Patterns may come from the
 document (`match(@.code, @.pattern)`), so even trusted queries can meet hostile patterns. The spec
 requires matching in time linear in the input length for a given pattern. An invalid pattern makes the
-function return false (sections 2.4.6, 2.4.7); that includes patterns beyond an implementation's size
-limit (RFC 9485, section 8 allows such limits).
+function return false (sections 2.4.6, 2.4.7). A valid pattern beyond an implementation's limit (RFC 9485,
+section 8 allows such limits) throws `JsonException` instead: false would mean that the string does not
+match, and `!match(...)` would select nodes it should not. (Decided, Q10.)
 
 I-Regexp has no anchors: outside a character class, `^` and `$` are ordinary characters (`NormalChar` in
 RFC 9485, section 3). The Compliance Test Suite expected anchors at first and was corrected
@@ -194,7 +195,7 @@ support are ignored, as elsewhere in JSON-P; an invalid value of one of these pr
 | Property (`JsonPath.` constant) | Checked at | Purpose | Default |
 | --- | --- | --- | --- |
 | `jakarta.json.JsonPath.maxNesting` (`MAX_NESTING`) | `createPath` | Nesting of filters, parenthesized expressions and function calls in the query; bounds parser recursion | 64 |
-| `jakarta.json.JsonPath.maxRegexSize` (`MAX_REGEX_SIZE`) | `createPath` for literals, evaluation for patterns from the document | Size of a regular expression after expansion of counted repetitions, `(a{1000}){1000}`; beyond it the pattern is invalid and the function returns false | implementation specific (Parsson: 20,000 automaton instructions) |
+| `jakarta.json.JsonPath.maxRegexSize` (`MAX_REGEX_SIZE`) | `createPath` for literals, evaluation for patterns from the document | Size of a regular expression after expansion of counted repetitions, `(a{1000}){1000}`; bounds memory | implementation specific (Parsson: 20,000 automaton instructions) |
 | `jakarta.json.JsonPath.maxVisitedNodes` (`MAX_VISITED_NODES`) | `query`, `Matcher.find()` | Bounds time: nested descendant segments and filters multiply work | 100,000,000 |
 | `jakarta.json.JsonPath.maxDepth` (`MAX_DEPTH`) | `query`, `Matcher.find()` | Depth of the nodes an evaluation reaches, and of `==` comparisons | 1,000 |
 | `jakarta.json.JsonPath.maxResultSize` (`MAX_RESULT_SIZE`) | `query` | Bounds memory of `$..*`-style results; does not apply to the matcher, which collects nothing | unlimited |
@@ -477,3 +478,7 @@ RFC text confirms it. The checks:
   need `JsonParser.currentEvent()` to find out what the caller consumed, and would let the caller's
   calls change which nodes are reported. The parser stays readable at a match of class `NONE` with the
   methods that do not move it, so a scalar can still be read without creating a `JsonValue`.
+- **Q10 Regular expressions beyond a limit** — decided: `JsonException`, like every other limit. The first
+  draft treated them as invalid patterns, so `!match(@, '.{1,20000}')` was true for strings that match.
+  RFC 9535 requires false only for patterns that are not I-Regexps, and those still give false, whatever
+  their size (sections 3.8 and 5).

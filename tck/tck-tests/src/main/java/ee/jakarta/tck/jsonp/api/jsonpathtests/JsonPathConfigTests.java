@@ -290,21 +290,62 @@ public class JsonPathConfigTests {
    *
    * @assertion_ids: JSONP:JAVADOC:700;
    *
-   * @test_Strategy: maxRegexSize limits regular expressions in match() and search(), in
-   * literals and in patterns from the document; a larger expression is an invalid pattern,
-   * so the function returns false. Its unit grows at least linearly with the characters of
-   * the expanded expression: with the limit 0 no pattern of a character is valid; with the
-   * limit 1,000, 'ab' is valid and 'a{100000}' is not.
+   * @test_Strategy: maxRegexSize limits regular expressions in match() and search(). A larger
+   * expression throws JsonException, also below '!': from createPath() for a literal, from
+   * query() and the matcher's find() for a pattern from the document. Its unit grows at least
+   * linearly with the characters of the expanded expression: with the limit 0 every pattern
+   * of a character exceeds it; with the limit 1,000, 'a{100000}' does and 'ab' does not.
    */
   @Test
   public void jsonPathMaxRegexSizeTest() {
-    final JsonValue document = parse("[{\"s\": \"ab\", \"p\": \"ab\"}, {\"s\": \"aaa\", \"p\": \"a{100000}\"}]");
-    assertEquals(0, path("$[?match(@.s, 'ab')]", JsonPath.MAX_REGEX_SIZE, 0).query(document).size());
-    assertEquals(0, path("$[?search(@.s, 'a')]", JsonPath.MAX_REGEX_SIZE, 0).query(document).size());
-    assertEquals(1, path("$[?match(@.s, 'ab')]", JsonPath.MAX_REGEX_SIZE, 1_000).query(document).size());
-    assertEquals(0, path("$[?search(@.s, 'a{100000}')]", JsonPath.MAX_REGEX_SIZE, 1_000).query(document).size());
-    assertEquals(1, path("$[?match(@.s, @.p)]", JsonPath.MAX_REGEX_SIZE, 1_000).query(document).size());
-    assertEquals(0, path("$[?match(@.s, @.p)]", JsonPath.MAX_REGEX_SIZE, 0).query(document).size());
+    final String small = "[{\"s\": \"ab\", \"p\": \"ab\"}]";
+    final String large = "[{\"s\": \"ab\", \"p\": \"a{100000}\"}]";
+    assertEquals(1, path("$[?match(@.s, 'ab')]", JsonPath.MAX_REGEX_SIZE, 1_000).query(parse(small)).size());
+    assertEquals(1, path("$[?match(@.s, @.p)]", JsonPath.MAX_REGEX_SIZE, 1_000).query(parse(small)).size());
+    assertEquals(1, streamCount(path("$[?match(@.s, @.p)]", JsonPath.MAX_REGEX_SIZE, 1_000), small));
+    for (String function : new String[] {"match", "!match", "search", "!search"}) {
+      assertThrows(JsonException.class,
+          () -> path("$[?" + function + "(@.s, 'ab')]", JsonPath.MAX_REGEX_SIZE, 0), function);
+      assertThrows(JsonException.class,
+          () -> path("$[?" + function + "(@.s, 'a{100000}')]", JsonPath.MAX_REGEX_SIZE, 1_000), function);
+
+      final String query = "$[?" + function + "(@.s, @.p)]";
+      final JsonPath none = path(query, JsonPath.MAX_REGEX_SIZE, 0);
+      assertThrows(JsonException.class, () -> none.query(parse(small)), query);
+      assertThrows(JsonException.class, () -> streamCount(none, small), query);
+      final JsonPath limited = path(query, JsonPath.MAX_REGEX_SIZE, 1_000);
+      assertThrows(JsonException.class, () -> limited.query(parse(large)), query);
+      assertThrows(JsonException.class, () -> streamCount(limited, large), query);
+    }
+  }
+
+  /**
+   * @testName: jsonPathMaxRegexSizeInvalidPatternTest
+   *
+   * @assertion_ids: JSONP:JAVADOC:700; JSONP:JAVADOC:686;
+   *
+   * @test_Strategy: match() and search() return false for a pattern that is not an I-Regexp,
+   * whatever its size and the limit, for literals and for patterns from the document. They
+   * also return false if the first argument is not a string, so a pattern from the document
+   * beyond the limit does not throw then.
+   */
+  @Test
+  public void jsonPathMaxRegexSizeInvalidPatternTest() {
+    for (String pattern : new String[] {"[", "a**", "a{100000}(", "a{100000,1}"}) {
+      final JsonValue document = parse("[{\"s\": \"a\", \"p\": \"" + pattern + "\"}]");
+      for (int limit : new int[] {0, 1_000}) {
+        for (String argument : new String[] {"'" + pattern + "'", "@.p"}) {
+          for (String function : new String[] {"match", "search"}) {
+            final String call = function + "(@.s, " + argument + ")";
+            assertEquals(0, path("$[?" + call + "]", JsonPath.MAX_REGEX_SIZE, limit).query(document).size(), call);
+            assertEquals(1, path("$[?!" + call + "]", JsonPath.MAX_REGEX_SIZE, limit).query(document).size(), call);
+          }
+        }
+      }
+    }
+    final JsonValue document = parse("[{\"s\": 1, \"p\": \"a{100000}\"}, {\"p\": \"a{100000}\"}]");
+    assertEquals(0, path("$[?match(@.s, @.p)]", JsonPath.MAX_REGEX_SIZE, 1_000).query(document).size());
+    assertEquals(2, path("$[?!match(@.s, @.p)]", JsonPath.MAX_REGEX_SIZE, 1_000).query(document).size());
   }
 
   /* Helpers */
