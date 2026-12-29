@@ -258,9 +258,10 @@ matches. Implementations MUST implement I-Regexp:
   regular expressions ({rfc9485}#section-4[Section 4 of RFC 9485]). For example, `.` MUST NOT match
   the line terminators `\n` and `\r`.
 * A pattern that is not an I-Regexp MUST make the function return false; it MUST NOT throw. This
-  applies to patterns of other dialects, such as `\d` or `(?i)` of `java.util.regex`, and to
-  patterns over the size limit `MAX_REGEX_SIZE` (<<jsonpath-limits>>), which RFC 9485, Section 8,
-  allows implementations to set.
+  applies to patterns of other dialects, such as `\d` or `(?i)` of `java.util.regex`.
+* An I-Regexp over a limit of the implementation, such as `MAX_REGEX_SIZE` (<<jsonpath-limit-regex>>),
+  MUST throw `JsonException`; it MUST NOT make the function return false. RFC 9485, Section 8, allows
+  such limits, but false would mean that the string does not match, and `!` would turn it into true.
 * Matching MUST take time linear in the length of the string, for a given pattern.
 
 `java.util.regex` is not an implementation of I-Regexp. Its syntax differs from that of RFC 9485,
@@ -635,13 +636,18 @@ of 64 nested filters MUST be accepted and one of 65 rejected.
 
 `MAX_REGEX_SIZE` bounds the size of a regular expression of `match()` and `search()` after counted
 repetitions are expanded, so that `(a{1000}){1000}` cannot exhaust memory. A larger expression MUST
-be treated as an invalid pattern, so the function returns false (<<jsonpath-regex>>); this applies
-to literals in the query and to patterns from the document.
+throw `JsonException`: from `createPath` if it is a literal in the query, and from `query` or
+`Matcher.find()` if a function reads it from the document. A pattern that is not an I-Regexp MUST make
+the function return false (<<jsonpath-regex>>), whatever its size. A pattern from the document does not
+count if the other argument is not a string, because the function returns false for any pattern then.
+
+Implementations MAY limit other properties of a regular expression, for example the nesting of groups.
+They document such limits, and exceeding one MUST throw `JsonException` in the same way.
 
 The unit of the size is chosen by the implementation. It grows at least linearly with the number of
 characters and character classes of the expanded expression; implementations document the unit and
-the default. With the limit 0, a pattern that contains a character MUST be treated as invalid; with
-the limit 1,000, `ab` MUST be valid and `a{100000}` MUST be treated as invalid. A portable unit
+the default. With the limit 0, an I-Regexp that contains a character MUST exceed the limit; with the
+limit 1,000, `ab` MUST NOT exceed it and `a{100000}` MUST exceed it. A portable unit
 would have to count every construct that makes an automaton grow (`(|){100000}` contains no
 character but expands to a large automaton), which would tie the specification to one compilation
 scheme. Matching takes linear time independent of this limit.

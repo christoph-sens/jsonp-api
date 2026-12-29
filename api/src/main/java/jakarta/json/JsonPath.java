@@ -179,10 +179,13 @@ public interface JsonPath {
      * {@code search()} after counted repetitions are expanded, so that {@code (a{1000}){1000}}
      * cannot exhaust memory. The size is measured in a unit chosen by the implementation that
      * grows at least linearly with the number of characters and character classes of the expanded
-     * expression; implementations document the unit. A larger expression is treated as an invalid
-     * pattern, so the function returns false (RFC 9485, section 8, allows such limits). The value is
-     * a non-negative integer. The default is implementation specific and documented by the
-     * implementation.
+     * expression; implementations document the unit. The value is a non-negative integer. The default
+     * is implementation specific and documented by the implementation.
+     * <p>Exceeding the limit throws {@link JsonException}: from
+     * {@link Json#createPath(String, java.util.Map) createPath()} if the expression is a literal in
+     * the query, from {@link #query query()} or {@link Matcher#find()} if it comes from the query
+     * argument. The function does not return false, which would mean that the string does not match.
+     * It returns false for a pattern that is not an I-Regexp, whatever its size.</p>
      *
      * @see Json#createPath(String, java.util.Map)
      * @since 2.2
