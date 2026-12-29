@@ -15,8 +15,8 @@ implementations (`jazzer.instrument=org.eclipse.parsson.**,org.apache.johnzon.co
 | `matchAnyRegularExpression` | two strings: pattern (500 bytes) and subject (5,000 bytes) | `match()` and `search()`, with the pattern as a literal in the query and as a value of the document |
 
 Seeds: the 715 cases of the JSONPath Compliance Test Suite as vendored in the TCK (queries, and query plus document for
-the valid ones), the regression cases in `JsonPathFuzzTest.regressionCases()`, 13 regular expressions (Treetrail's,
-plus `(a{1000}){1000}`, `\d`, `(?i)a`), and the crash files under
+the valid ones), the regression cases in `JsonPathFuzzTest.regressionCases()`, 15 regular expressions (Treetrail's,
+three beyond a limit such as `(a{1000}){1000}`, `\d`, `(?i)a`), and the crash files under
 `src/test/resources/io/github/christophsens/evidence/fuzz/JsonPathFuzzTestInputs/`.
 
 The generator (`Generator`) builds documents of up to 400 values with numbers such as `-0`, `1e308`, `1E-400`, `1e1000000`
@@ -39,8 +39,9 @@ For each provider and input (`Checks`):
 - The matcher reports matches in document order (stream offsets never decrease), repeated `getValue()` calls return
   equal values, and, for documents without duplicate names and results up to 10,000 nodes, it reports the same nodes as
   `query()` (as a multiset) with the same values for the matches whose value the input asks to take.
-- `match()`/`search()`: neither throws; a literal pattern and the same pattern from the document give the same result;
-  a match implies a search hit; Parsson and Johnzon agree.
+- `match()`/`search()`: neither throws, except for a valid pattern beyond a limit; a literal pattern and the same
+  pattern from the document give the same result; a match implies a search hit; Parsson and Johnzon agree. (The runs
+  below are from before patterns beyond a limit threw; they gave false then.)
 - Time: the implementation (compilation, `query()`, the matcher; not the checks above) takes at most 5 s per input and
   provider, with Jazzer's instrumentation. Limits for the run: `maxVisitedNodes` 200,000, `maxResultSize` 100,000,
   `maxBufferedNodes` 1,000,000, the others at their defaults (depth 1,000, nesting 64). The visited-nodes limit is what

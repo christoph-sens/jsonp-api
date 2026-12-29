@@ -8,6 +8,7 @@ import com.code_intelligence.jazzer.junit.FuzzTest;
 import com.code_intelligence.jazzer.mutation.annotation.NotNull;
 import com.code_intelligence.jazzer.mutation.annotation.WithUtf8Length;
 import jakarta.json.JsonArray;
+import jakarta.json.JsonException;
 import jakarta.json.JsonObject;
 import jakarta.json.JsonReader;
 import jakarta.json.JsonValue;
@@ -79,33 +80,35 @@ class JsonPathFuzzTest {
 
     /**
      * Any pattern on any string, through {@code match()} and {@code search()}, with the pattern both as a literal of
-     * the query and as a value of the document. Neither may throw; both forms must agree, a match implies a search hit,
-     * and Parsson and Johnzon must agree (their I-Regexp code has a common origin, so this guards the port, not the
-     * semantics; the CTS and the differential tests check those).
+     * the query and as a value of the document. Neither may throw, except for a valid pattern beyond a limit; both forms
+     * must agree, a match implies a search hit, and Parsson and Johnzon must agree (their I-Regexp code has a common
+     * origin, so this guards the port, not the semantics; the CTS and the differential tests check those).
      */
     @MethodSource("regularExpressions")
     @FuzzTest
     void matchAnyRegularExpression(@NotNull @WithUtf8Length(max = 500) String pattern,
                                    @NotNull @WithUtf8Length(max = 5_000) String subject) {
-        boolean[] first = null;
+        Outcome[] first = null;
         for (JsonProvider provider : PROVIDERS) {
             Checks.startTiming();
             JsonArray document = provider.createArrayBuilder()
                     .add(provider.createObjectBuilder().add("s", subject).add("p", pattern))
                     .build();
             String literal = Strings.literal(pattern);
-            boolean[] results = new boolean[4];
+            Outcome[] results = new Outcome[4];
             Checks.time(() -> {
-                results[0] = selects(provider, "$[?match(@.s, " + literal + ")]", document);
-                results[1] = selects(provider, "$[?match(@.s, @.p)]", document);
-                results[2] = selects(provider, "$[?search(@.s, " + literal + ")]", document);
-                results[3] = selects(provider, "$[?search(@.s, @.p)]", document);
+                results[0] = outcome(provider, "$[?match(@.s, " + literal + ")]", document);
+                results[1] = outcome(provider, "$[?match(@.s, @.p)]", document);
+                results[2] = outcome(provider, "$[?search(@.s, " + literal + ")]", document);
+                results[3] = outcome(provider, "$[?search(@.s, @.p)]", document);
             });
             String where = provider.getClass().getName() + ": " + Strings.abbreviate(pattern) + " on "
                     + Strings.abbreviate(subject);
             check(results[0] == results[1], "match() differs for a literal and a pattern from the document, " + where);
             check(results[2] == results[3], "search() differs for a literal and a pattern from the document, " + where);
-            check(!results[0] || results[2], "match() without a search() hit, " + where);
+            check(results[0] != Outcome.TRUE || results[2] == Outcome.TRUE, "match() without a search() hit, " + where);
+            check((results[0] == Outcome.TOO_LARGE) == (results[2] == Outcome.TOO_LARGE),
+                    "only one of match() and search() reports a limit, " + where);
             if (first == null) {
                 first = results;
             } else {
@@ -115,9 +118,20 @@ class JsonPathFuzzTest {
         }
     }
 
-    private static boolean selects(JsonProvider provider, String query, JsonValue document) {
-        // No limit can be reached on a one-element array, so neither createPath nor query may throw.
-        return provider.createPath(query).query(document).size() == 1;
+    /** What {@code match()} or {@code search()} gave: a result, or an exception for a pattern beyond a limit. */
+    private enum Outcome { TRUE, FALSE, TOO_LARGE }
+
+    private static Outcome outcome(JsonProvider provider, String query, JsonValue document) {
+        try {
+            return provider.createPath(query).query(document).size() == 1 ? Outcome.TRUE : Outcome.FALSE;
+        } catch (JsonException e) {
+            // A one-element array reaches no other limit. Both forks use the same messages.
+            if (e.getMessage().contains("Regular expression expands to more than")
+                    || e.getMessage().contains("Regular expression nests more than")) {
+                return Outcome.TOO_LARGE;
+            }
+            throw e;
+        }
     }
 
     // ---- seeds ----
@@ -178,6 +192,8 @@ class JsonPathFuzzTest {
                 Arguments.of("(x{2,3}|y?)*z", "xxyxxxz"),
                 Arguments.of("(a|b)*a(){00000001390468697}", "C"),
                 Arguments.of("(a{1000}){1000}", "a"),
+                Arguments.of("(){99999999999}a{0,99999999999}", "a"),
+                Arguments.of("(".repeat(101) + "a" + ")".repeat(101), "a"),
                 Arguments.of("\\d", "1"),
                 Arguments.of("(?i)a", "A"));
     }
