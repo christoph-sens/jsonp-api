@@ -272,20 +272,15 @@ long strings.
 [[jsonpath-regex-anchors]]
 ==== `^` and `$`
 
-NOTE: This is an open point of this specification (<<jsonpath-open-issues>>).
+I-Regexp has no anchors. Outside a character class, `^` and `$` are ordinary characters (`NormalChar`
+in {rfc9485}#section-3[Section 3 of RFC 9485]) and MUST match only themselves, in `match()` and in
+`search()`. For example, `$[?match(@, '^ab.*')]` selects the string `^abc`, but not `abc`. Inside a
+character class, `^` keeps the meaning RFC 9485 gives it: `[^ab]` matches any character except `a` and
+`b`.
 
-The grammar of RFC 9485 has no anchors: `^` and `$` outside a character class are ordinary
-characters (`NormalChar` in Section 3 of RFC 9485). The JSONPath Compliance Test Suite treats them as
-anchors: its cases "functions, match, explicit caret" (`$[?match(@, '^ab.*')]`) and "functions,
-match, explicit dollar" (`$[?match(@, '.*bc$')]`) expect `^` to match only at the start of the
-string and `$` only at its end. The difference is reported to the test suite as
-{cts}/issues/122[jsonpath-compliance-test-suite#122].
-
-The TCK takes its conformance cases from the test suite (<<jsonpath-conformance>>), so at present it
-requires the anchor interpretation for these two cases: `^` outside a character class matches the
-start of the string and `$` outside a character class matches its end, in `match()` and `search()`.
-Inside a character class, `^` keeps the meaning RFC 9485 gives it. When the test suite resolves the
-issue, this specification and the TCK follow its resolution.
+NOTE: Many other dialects, such as that of `java.util.regex`, treat `^` and `$` as anchors. A query does
+not need them: `match()` always applies to the whole string, and `match(@, 'ab(.|\\n|\\r)*')` selects the
+strings that start with `ab`.
 
 [[jsonpath-api]]
 === API
@@ -766,8 +761,7 @@ Normalized Paths, in order. Where RFC 9535 does not stipulate the order of objec
 lists several allowed results, and a case passes if the result is one of them.
 
 The TCK is updated to a newer commit of the CTS by replacing the copy and its recorded commit and
-checksum. Changes of the CTS that affect this specification, such as the resolution of
-<<jsonpath-regex-anchors>>, enter the TCK this way.
+checksum. Changes of the CTS that affect this specification enter the TCK this way.
 
 [[jsonpath-non-goals]]
 === Non-Goals
@@ -786,9 +780,6 @@ changing what this chapter specifies.
 [[jsonpath-open-issues]]
 === Open Issues
 
-* `^` and `$` in regular expressions: anchors, as the CTS expects, or ordinary characters, as the
-  grammar of RFC 9485 has them (<<jsonpath-regex-anchors>>,
-  {cts}/issues/122[jsonpath-compliance-test-suite#122]). This specification follows the CTS.
 * Order of object members: this specification requires the iteration order of `entrySet()`
   (<<jsonpath-order>>); RFC 9535 leaves it unspecified. Requiring it makes results deterministic
   across providers.

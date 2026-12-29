@@ -145,9 +145,9 @@ requires matching in time linear in the input length for a given pattern. An inv
 function return false (sections 2.4.6, 2.4.7); that includes patterns beyond an implementation's size
 limit (RFC 9485, section 8 allows such limits).
 
-The Compliance Test Suite treats `^` and `$` in patterns differently from the letter of RFC 9485, where
-`^` is an ordinary character. Treetrail follows the CTS. The TCK takes its conformance cases from the
-CTS, so the spec has to pick one reading explicitly. (Open question Q5.)
+I-Regexp has no anchors: outside a character class, `^` and `$` are ordinary characters (`NormalChar` in
+RFC 9485, section 3). The Compliance Test Suite expected anchors at first and was corrected
+(jsonpath-compliance-test-suite#122, fixed by #125), so the RFC, the CTS and the TCK agree. (Decided, Q5.)
 
 ### 3.9 Functions
 
@@ -464,7 +464,9 @@ RFC text confirms it. The checks:
   buffering for `FIRST` (the first occurrence wins, but it is only known to be the first at the end of the
   object) and would make class `NONE` impossible for any object. Applications that must reject duplicates
   configure the parser to do so.
-- **Q5 `^` and `$` in `match()`/`search()`**: follow the CTS (as Treetrail does) or RFC 9485 literally?
+- **Q5 `^` and `$` in `match()`/`search()`** — decided: ordinary characters, as RFC 9485 defines them. An
+  author of RFC 9485 confirmed this reading (treetrail/treetrail#46), and the CTS expects it since
+  jsonpath-compliance-test-suite#125 (section 3.8).
 - **Q6 `Node.equals`**: leave it unspecified (proposed: compare `getPath()`), or define equality as
   same path and equal value?
 - **Q7 Streaming buffer limit** — decided: `maxBufferedNodes`, default 10,000,000 (section 5).

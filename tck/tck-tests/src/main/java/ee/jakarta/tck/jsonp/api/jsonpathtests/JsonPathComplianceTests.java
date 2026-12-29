@@ -58,7 +58,7 @@ public class JsonPathComplianceTests {
   private static final String CTS = "cts/cts.json";
 
   /** Number of test cases in the pinned CTS; guards against a truncated or wrong resource. */
-  private static final int CTS_CASES = 715;
+  private static final int CTS_CASES = 753;
 
   /**
    * @testName: jsonPathComplianceTest
