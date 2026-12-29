@@ -9,7 +9,7 @@ and **is not meant for upstream**: nothing in `evidence/` is part of the API, th
 | Module | What it shows | Status |
 |---|---|---|
 | [`differential`](differential/) | Generated documents and queries run through Parsson, Johnzon and Treetrail; every disagreement is a bug or an explained difference ([RESULTS.md](differential/RESULTS.md)) | F2 |
-| [`benchmarks`](benchmarks/) | JMH: Parsson, Johnzon, Treetrail and Jayway JsonPath on `JsonValue`; compile, query, streaming, hostile regex ([RESULTS.md](benchmarks/RESULTS.md)) | F3 |
+| [`benchmarks`](benchmarks/) | JMH: Parsson, Johnzon, Treetrail and Jayway JsonPath on `JsonValue`; compile, query, streaming, hostile regex; queries over 1 GB with a heap of 32 MB ([RESULTS.md](benchmarks/RESULTS.md)) | F3 |
 | [`fuzz`](fuzz/) | Jazzer fuzzing of query compilation, evaluation, the streaming matcher and I-Regexp in Parsson and Johnzon ([RESULTS.md](fuzz/RESULTS.md)) | F1 |
 | [`mutation`](mutation/) | PIT mutation testing of the Parsson JSONPath implementation ([RESULTS.md](mutation/RESULTS.md)); built with `-Pmutation` | F4 |
 

@@ -84,6 +84,26 @@ Allocation per operation for `wildcard` (`-prof gc`, `gc.alloc.rate.norm`):
 | Parsson | 186 MB | 137 MB | 10 MB |
 | Johnzon | 184 MB | 208 MB | 10 MB |
 
+### Memory of the streaming matcher (1 GB of JSON text, heap of 32 MB)
+
+Not a JMH benchmark: `StreamingMemory` queries the bookstore with 9,200,000 books in a JVM started with `-Xmx32m`. The
+text is written while the parser reads it, so it is never in memory. The program takes the Normalized Path and the value
+of every match. Run on 2026-12-29 with Temurin 25.0.3+9 and the `jsonpath` branches of that day.
+
+| Query | Class | Implementation | JSON text | Matches | Time |
+|---|---|---|---:|---:|---:|
+| `$.store.book[*].title` | `NONE` | Parsson | 1,033 MB | 9,200,000 | 4.3 s |
+| `$.store.book[*].title` | `NONE` | Johnzon | 1,033 MB | 9,200,000 | 4.5 s |
+| `$..price` | `NONE` | Parsson | 1,033 MB | 9,200,001 | 5.8 s |
+| `$..price` | `NONE` | Johnzon | 1,033 MB | 9,200,001 | 6.1 s |
+| `$.store.book[?@.price < 10 && @.category == 'fiction'].title` | `BOUNDED` | Parsson | 1,033 MB | 1,532,711 | 6.0 s |
+| `$.store.book[?@.price < 10 && @.category == 'fiction'].title` | `BOUNDED` | Johnzon | 1,033 MB | 1,532,711 | 7.3 s |
+| `$.store.book[-1].title` | `BOUNDED` | Parsson | 1,033 MB | 1 | 4.1 s |
+| `$.store.book[-1].title` | `BOUNDED` | Johnzon | 1,033 MB | 1 | 4.5 s |
+
+Loading the same document as a tree fails with an `OutOfMemoryError` at this heap size in both implementations, as it
+already does for 10 MB of JSON text (92,000 books). `StreamingMemoryTest` repeats the run with 100 MB in every build.
+
 ## What the numbers say, and what they do not
 
 - **Query time.** On the JsonValue tree, Parsson, Johnzon and Treetrail are within about 1.8× of each other in every
@@ -101,9 +121,13 @@ Allocation per operation for `wildcard` (`-prof gc`, `gc.alloc.rate.norm`):
   document (`definite`: 2.4× for Parsson, 2.1× for Johnzon), about equal for Parsson and faster for Johnzon on a
   wildcard, and **slower** than parse-then-query for the filter on Parsson (50 ms against 30 ms) and for Johnzon too
   (64 ms against 51 ms). Streaming also allocated more than parse-then-query for the wildcard in Parsson
-  (186 MB against 137 MB per operation). What streaming is for, a bounded peak heap on documents that do not fit
-  in memory, is **not measured here**: JMH reports time and allocation, not the memory that stays live. This is a
-  finding for the implementations' optimization, not for the API.
+  (186 MB against 137 MB per operation). This is a finding for the implementations' optimization, not for the API.
+- **Memory.** What streaming is for is a small heap for documents that do not fit in memory, and that holds: 32 MB are
+  enough for 1 GB, for queries that need no buffering and for two of the class `BOUNDED`. The heap limit is an upper
+  bound, not the exact need. It is no promise for every query of the class `BOUNDED`: a filter holds each value it
+  tests, so `$.store[?@.price]` would hold the whole list of books, which `MAX_BUFFERED_NODES` limits.
+- **Limits.** The run raises two defaults: `MAX_VISITED_NODES`, because the document has more nodes, and Parsson's
+  `org.eclipse.parsson.maxParsingLimit`, which stops its parser after 15 million characters, with or without JSONPath.
 - Not measured: documents from a file or a socket, concurrent queries, the effect of the evaluation limits, other
   JDKs, startup time. The benchmarks are not run in CI on every push: see the manual workflow
   `.github/workflows/benchmarks.yml`.
@@ -118,4 +142,6 @@ cd evidence
 mvn -pl benchmarks package          # runs BenchmarkFairnessTest, builds benchmarks/target/benchmarks.jar
 java -jar benchmarks/target/benchmarks.jar -rf json -rff jmh-results.json           # about 20 minutes
 java -jar benchmarks/target/benchmarks.jar StreamBenchmark -p query=wildcard -prof gc   # allocation
+java -Xmx32m -cp benchmarks/target/benchmarks.jar \
+    io.github.christophsens.evidence.benchmarks.StreamingMemory 9200000                 # memory, about a minute
 ```
